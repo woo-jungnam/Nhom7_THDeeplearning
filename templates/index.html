@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống AI Phân tích Bán hàng - Dự báo RNN (Kaggle Data)</title>
+    <!-- Phông chữ Google Fonts: Outfit & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Bộ icon Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Thư viện đồ thị Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- CSS Tùy chỉnh -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Khung điều hướng Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fa-solid fa-brain-circuit brand-icon"></i>
+                <h2>AI-Sales<span>.DựBáo</span></h2>
+            </div>
+            <nav class="sidebar-menu">
+                <a href="#" class="menu-item active" id="menu-dashboard">
+                    <i class="fa-solid fa-chart-line"></i> Bảng điều khiển
+                </a>
+                <a href="#" class="menu-item" id="menu-model-details">
+                    <i class="fa-solid fa-gears"></i> Thông số Mô hình
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <p>Đề tài 2 - Thực hành Học sâu</p>
+                <span class="version">Bản Dữ liệu Kaggle</span>
+            </div>
+        </aside>
+
+        <!-- Khu vực nội dung chính -->
+        <main class="main-content">
+            <!-- Thanh công cụ phía trên -->
+            <header class="topbar">
+                <div class="page-title">
+                    <h1>Bảng điều khiển Dự báo Doanh thu Siêu thị</h1>
+                    <p class="subtitle">Mô hình AI SimpleRNN chạy trên Dữ liệu Chuỗi thời gian Kaggle</p>
+                </div>
+                <div class="system-status">
+                    <span class="status-dot online"></span>
+                    <span class="status-text">Hệ thống AI Sẵn sàng</span>
+                </div>
+            </header>
+
+            <!-- Giao diện Bảng điều khiển (Dashboard) -->
+            <div class="view-section" id="dashboard-view">
+                <!-- Hàng thông tin tổng quan -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon-wrapper bg-blue-trans">
+                            <i class="fa-solid fa-receipt text-blue"></i>
+                        </div>
+                        <div class="stat-details">
+                            <h3>Doanh thu hôm nay</h3>
+                            <p class="stat-value" id="today-sales-val">--</p>
+                            <span class="stat-desc">Dữ liệu ghi nhận từ Kaggle CSV</span>
+                        </div>
+                    </div>
+                    
+                    <div class="stat-card">
+                        <div class="stat-icon-wrapper bg-purple-trans">
+                            <i class="fa-solid fa-wand-magic-sparkles text-purple"></i>
+                        </div>
+                        <div class="stat-details">
+                            <h3>Dự báo ngày mai</h3>
+                            <p class="stat-value" id="tomorrow-forecast-val">--</p>
+                            <span class="stat-trend" id="forecast-trend-pct">--</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-icon-wrapper bg-cyan-trans">
+                            <i class="fa-solid fa-truck-ramp-box text-cyan"></i>
+                        </div>
+                        <div class="stat-details">
+                            <h3>Trạng thái vận hành</h3>
+                            <p class="stat-value text-medium" id="ops-status-val">ĐANG TẢI...</p>
+                            <span class="stat-desc">Khuyên dùng dựa trên dự báo AI</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bố cục lưới chính -->
+                <div class="dashboard-grid">
+                    <!-- Thẻ Đồ thị & Lịch sử dữ liệu (Cột Trái) -->
+                    <div class="grid-card chart-card-wrapper">
+                        <div class="card-header">
+                            <h2>Biểu đồ lịch sử & Kết quả Dự báo</h2>
+                            <div class="card-actions">
+                                <span class="chart-legend-item"><span class="legend-dot actual"></span>Thực tế</span>
+                                <span class="chart-legend-item"><span class="legend-dot forecast"></span>Dự báo</span>
+                            </div>
+                        </div>
+                        <div class="card-body chart-body">
+                            <canvas id="salesChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Thẻ Nhập liệu & Khuyến nghị (Cột Phải) -->
+                    <div class="grid-card input-card-wrapper">
+                        <div class="card-header">
+                            <h2>Nhập liệu doanh số 7 ngày</h2>
+                        </div>
+                        <div class="card-body">
+                            <p class="form-desc">
+                                Nhập vào doanh số của 7 ngày liên tiếp gần nhất để mô hình RNN dự báo doanh thu ngày tiếp theo.
+                            </p>
+                            
+                            <form id="prediction-form" class="pred-form">
+                                <div class="quick-load-section">
+                                    <button type="button" id="btn-load-latest" class="btn btn-secondary btn-sm">
+                                        <i class="fa-solid fa-download"></i> Lấy 7 ngày cuối từ dữ liệu thật
+                                    </button>
+                                </div>
+                                
+                                <div class="inputs-grid">
+                                    <div class="input-group">
+                                        <label for="day-1">Ngày 1 (VNĐ)</label>
+                                        <input type="number" step="0.01" id="day-1" required placeholder="Nhập số">
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="day-2">Ngày 2 (VNĐ)</label>
+                                        <input type="number" step="0.01" id="day-2" required placeholder="Nhập số">
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="day-3">Ngày 3 (VNĐ)</label>
+                                        <input type="number" step="0.01" id="day-3" required placeholder="Nhập số">
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="day-4">Ngày 4 (VNĐ)</label>
+                                        <input type="number" step="0.01" id="day-4" required placeholder="Nhập số">
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="day-5">Ngày 5 (VNĐ)</label>
+                                        <input type="number" step="0.01" id="day-5" required placeholder="Nhập số">
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="day-6">Ngày 6 (VNĐ)</label>
+                                        <input type="number" step="0.01" id="day-6" required placeholder="Nhập số">
+                                    </div>
+                                    <div class="input-group highlight-input">
+                                        <label for="day-7">Hôm nay (Ngày 7)</label>
+                                        <input type="number" step="0.01" id="day-7" required placeholder="N/A">
+                                    </div>
+                                </div>
+
+                                <div class="preset-buttons">
+                                    <button type="button" class="btn-preset" data-vals="450000,470000,490000,520000,560000,610000,630000">Tăng Trưởng</button>
+                                    <button type="button" class="btn-preset" data-vals="650000,610000,580000,530000,490000,420000,390000">Giảm Dần</button>
+                                    <button type="button" class="btn-preset" data-vals="500000,510000,490000,505000,500000,515000,495000">Ổn Định</button>
+                                </div>
+
+                                <button type="submit" id="btn-predict" class="btn btn-primary btn-block">
+                                    <i class="fa-solid fa-bolt"></i> Chạy Dự báo AI (SimpleRNN)
+                                </button>
+                            </form>
+
+                            <!-- Bảng kết quả Khuyến nghị từ AI -->
+                            <div class="recommendation-panel hidden" id="recommendation-result">
+                                <div class="recommendation-header">
+                                    <i class="fa-solid fa-robot"></i>
+                                    <h3>Quyết định Khuyến nghị AI</h3>
+                                    <span class="trend-badge" id="trend-badge-text">TĂNG MẠNH</span>
+                                </div>
+                                <div class="recommendation-body">
+                                    <p id="rec-text-content">...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Giao diện Thông số Mô hình -->
+            <div class="view-section hidden" id="model-details-view">
+                <div class="grid-card full-width">
+                    <div class="card-header">
+                        <h2>Kiến trúc & Kết quả Huấn luyện trên Dữ liệu Kaggle</h2>
+                    </div>
+                    <div class="card-body model-details-content">
+                        <div class="details-flex-container">
+                            <div class="model-specs">
+                                <h3>Thông số kỹ thuật</h3>
+                                <table class="specs-table">
+                                    <tr>
+                                        <td><strong>Kiến trúc mạng</strong></td>
+                                        <td>SimpleRNN (8 nút ẩn) -> Dense (1 nút ra)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Dữ liệu đầu vào</strong></td>
+                                        <td>Bước thời gian (Time Steps) = 7 ngày</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Nguồn dữ liệu</strong></td>
+                                        <td>Bộ dữ liệu Doanh thu Siêu thị của Kaggle (Ecuador)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Bộ tối ưu (Optimizer)</strong></td>
+                                        <td>Adam</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Hàm lỗi (Loss)</strong></td>
+                                        <td>Mean Squared Error (MSE)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Số Epoch huấn luyện</strong></td>
+                                        <td>50 epochs</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Tỷ lệ phân chia dữ liệu</strong></td>
+                                        <td>80% Tập Huấn luyện, 20% Tập Kiểm thử</td>
+                                    </tr>
+                                </table>
+
+                                <div class="rmse-cards">
+                                    <div class="rmse-card">
+                                        <h4>Train RMSE</h4>
+                                        <p class="rmse-value" id="train-rmse-val">Đang tính...</p>
+                                    </div>
+                                    <div class="rmse-card">
+                                        <h4>Test RMSE</h4>
+                                        <p class="rmse-value" id="test-rmse-val">Đang tính...</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="model-plot-wrapper">
+                                <h3>Biểu đồ Huấn luyện & Đánh giá (Matplotlib)</h3>
+                                <div class="plot-container">
+                                    <img src="{{ url_for('static', filename='img/prediction_plot.png') }}" alt="Biểu đồ đánh giá huấn luyện RNN" class="model-plot-img" onerror="this.src='https://placehold.co/600x300?text=Chưa+có+ảnh+biểu+đồ.+Vui+lòng+chạy+train.py'">
+                                </div>
+                                <p class="plot-caption">Biểu đồ so sánh doanh thu thực tế (xanh) và dự báo của RNN (cam) trên tập Test.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Kịch bản JavaScript tùy chỉnh -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
